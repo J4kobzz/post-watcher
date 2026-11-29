@@ -21,6 +21,11 @@ warned = seen.setdefault("_warned", [])  # kit keys already warned about
 # whose TikTok caption shares no words with its YouTube title, so it isn't reported as missing.
 anyhits = [h for h in seen.setdefault("_any_hits", []) if time.time() - h[2] < 2 * 86400]
 seen["_any_hits"] = anyhits
+# every new post [platform, ts], kept 2 days: TT+YT of one clip go live at the same scheduled time, so a post on the
+# other platform within 15 min pairs it even when the TikTok caption shares no words with the YouTube title
+recent = [h for h in seen.setdefault("_recent", []) if time.time() - h[1] < 2 * 86400]
+seen["_recent"] = recent
+NO_CAMPAIGN = [k.lower() for k in CFG.get("no_campaign", ["whistlin", "koenigsegg", "regera", "#dasgasdom3", "dasgasd3m", "dasgas dom", "dom live on kick"])]
 kit = CFG.get("kit", {})
 first = not seen
 
@@ -126,6 +131,7 @@ for platform, items in found.items():
         if H(vid) in old or first:
             continue
         url = LINKS[platform].format(id=vid)
+        recent.append([platform, int(time.time())])
         key, hit = match(title)
         if key and not catchall(key):   # catch-alls can't tell clips apart, so no pairing check for them
             live.setdefault(key, {})[platform] = live.get(key, {}).get(platform) or int(time.time())
@@ -137,6 +143,10 @@ for platform, items in found.items():
         if vid in auto_submitted():
             # Clip HQ already sent the one clear "SUBMITTED" push (with the pin comment): stay quiet, no duplicate
             print("already submitted by Clip HQ, no push", platform, vid)
+        elif any(k in title.lower() for k in NO_CAMPAIGN):
+            print("views-only post, no push", platform, vid)
+        elif not key and campaign_closed(cr):
+            print("unmatched post and the default campaign is closed, no push", platform, vid)
         elif key and campaign_closed(cr):
             push(f"{platform} post live - campaign paused, nothing to submit",
                  f"{title[:80]}\n\nLink: {url}\n\nThis campaign isn't taking submissions right now, so there's "
@@ -152,12 +162,16 @@ for platform, items in found.items():
     seen[platform] = sorted(old | {H(v) for v, _ in items})
 
 now = int(time.time())
+for key in [k for k, p in live.items() if now - max(p.values()) > 6 * 3600]:
+    live.pop(key)   # older than 6 h: too late to warn, and its catch-all pairing note may have expired (false alarm 29 Nov)
 for key, plats in live.items():
     if len(plats) >= 2 or key in warned or catchall(key):
         continue
     have, ts = next(iter(plats.items()))
     missing = "TikTok" if have == "YouTube" else "YouTube"
     camp = H(kit.get(key, {}).get("campaign", CR))
+    if any(p == missing and abs(t - ts) < 15 * 60 for p, t in recent):
+        continue   # something went live on the other platform at the same time: that is its pair
     if any(c == camp and p == missing and abs(t - ts) < 3 * 3600 for c, p, t in anyhits):
         continue   # the other post went live too, it just only matched the streamer catch-all
     pays = campaign(kit.get(key, {}).get("campaign", CR))["platforms"]
