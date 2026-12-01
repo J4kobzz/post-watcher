@@ -25,7 +25,7 @@ seen["_any_hits"] = anyhits
 # other platform within 15 min pairs it even when the TikTok caption shares no words with the YouTube title
 recent = [h for h in seen.setdefault("_recent", []) if time.time() - h[1] < 2 * 86400]
 seen["_recent"] = recent
-NO_CAMPAIGN = [k.lower() for k in CFG.get("no_campaign", ["whistlin", "koenigsegg", "regera", "#dasgasdom3", "dasgasd3m", "dasgas dom", "dom live on kick"])]
+NO_CAMPAIGN = [k.lower() for k in CFG.get("no_campaign", ["whistlin", "koenigsegg", "regera", "#dasgasdom3", "dasgasd3m", "dasgas dom", "dom live on kick", "yourrage"])]
 kit = CFG.get("kit", {})
 first = not seen
 
